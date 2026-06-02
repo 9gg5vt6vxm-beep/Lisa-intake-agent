@@ -1,0 +1,13 @@
+.env
+whatsapp_sessions/
+dossiers/
+__pycache__/
+consent_log.jsonl
+.DS_Store
+BMC, BMO en stakeholdersanalyse/
+Bedrijfsinformatie - Univé/
+Plan van aanpak/
+Presentaties/
+Techradar/
+Weekrapport/
+.claude/

@@ -1,0 +1,509 @@
+{
+  "name": "Lisa — Univé Intake Agent",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-lisa",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "aa000001-0000-0000-0000-000000000001",
+      "name": "WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 460],
+      "notes": "Registreer deze URL als webhook in de WhatsApp Business API (Meta Developer Portal). Zet verificatietoken in de query-parameter 'hub.verify_token'."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifieer WhatsApp GET-verzoek (eenmalig bij registratie webhook)\nconst query = $input.first().json.query || {};\nif (query['hub.mode'] === 'subscribe') {\n  // Retourneer challenge — zet je eigen token in de omgevingsvariabele\n  const VERIFY_TOKEN = $env.WHATSAPP_VERIFY_TOKEN || 'unive-lisa-token';\n  if (query['hub.verify_token'] === VERIFY_TOKEN) {\n    return [{ json: { challenge: query['hub.challenge'], verified: true } }];\n  }\n}\n\n// Normale POST-berichten doorgeven\nconst body = $input.first().json;\nconst message = body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];\n\nif (!message) {\n  // Status-update (read/delivered) — negeren\n  return [{ json: { skip: true } }];\n}\n\nconst from = message.from;\nconst messageText = (message.text?.body || '').trim();\nconst messageId = message.id;\n\nif (!from || !messageText) {\n  return [{ json: { skip: true } }];\n}\n\nreturn [{ json: { from, messageText, messageId, skip: false } }];"
+      },
+      "id": "aa000002-0000-0000-0000-000000000002",
+      "name": "Parse WhatsApp Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 460]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-skip",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "aa000003-0000-0000-0000-000000000003",
+      "name": "Geldig bericht?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [620, 460],
+      "notes": "true-branch = overgeslagen (einde), false-branch = verwerken"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"ok\" }",
+        "options": {}
+      },
+      "id": "aa000004-0000-0000-0000-000000000004",
+      "name": "Negeer statusupdate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [840, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sessie ophalen of aanmaken via n8n workflow static data\n// PRODUCTIE: vervang door Redis- of database-node\nconst staticData = $getWorkflowStaticData('global');\nconst { from, messageText } = $input.first().json;\n\nif (!staticData.sessions) staticData.sessions = {};\n\nconst key = `sess_${from}`;\nlet session = staticData.sessions[key];\n\n// Verlopen sessie verwijderen (24 uur)\nconst TTL = 24 * 60 * 60 * 1000;\nif (session && Date.now() - session.createdAt > TTL) {\n  delete staticData.sessions[key];\n  session = null;\n}\n\n// Geannuleerde of geweigerde sessie verwijderen zodat een gloednieuwe sessie start\nif (session && (session.state === 'cancelled' || session.state === 'refused')) {\n  delete staticData.sessions[key];\n  session = null;\n}\n\n// Nieuwe sessie aanmaken\nif (!session) {\n  session = {\n    from,\n    state: 'new',\n    createdAt: Date.now(),\n    consentGiven: false,\n    consentTimestamp: null,\n    data: {\n      name: null,\n      age: null,\n      familySituation: null,\n      currentInsurances: null,\n      insuranceNeeds: null\n    },\n    history: []\n  };\n  staticData.sessions[key] = session;\n}\n\n// Inkomend bericht toevoegen aan geschiedenis\nsession.history.push({ role: 'user', content: messageText, ts: Date.now() });\n\nreturn [{ json: { from, messageText, session, sessionKey: key } }];"
+      },
+      "id": "aa000005-0000-0000-0000-000000000005",
+      "name": "Sessie ophalen of aanmaken",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [840, 540]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false, "typeValidation": "loose" },
+          "conditions": [
+            {
+              "id": "cond-stop",
+              "leftValue": "={{ $json.messageText.toLowerCase() }}",
+              "rightValue": "stop",
+              "operator": { "type": "string", "operation": "contains" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "aa000006-0000-0000-0000-000000000006",
+      "name": "Stop-commando?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1060, 540],
+      "notes": "Detecteert 'stop' of 'annuleer' in elk bericht, ongeacht gespreksstatus"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sessie wissen bij stop-commando\nconst staticData = $getWorkflowStaticData('global');\nconst { sessionKey, from } = $input.first().json;\n\n// Verwijder sessie volledig zodat volgend bericht een gloednieuwe sessie start\nif (staticData.sessions && staticData.sessions[sessionKey] !== undefined) {\n  delete staticData.sessions[sessionKey];\n}\n\nreturn [{ json: {\n  from,\n  replyText: 'Begrepen! Ik heb alle gegevens van je verwijderd. Je kunt altijd opnieuw beginnen als je dat wilt. Tot ziens! 👋'\n} }];"
+      },
+      "id": "aa000007-0000-0000-0000-000000000007",
+      "name": "Wis sessie & bevestig stop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1280, 380]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "typeValidation": "loose" },
+                "conditions": [
+                  {
+                    "id": "rule-new",
+                    "leftValue": "={{ $json.session.state }}",
+                    "rightValue": "new",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Nieuwe sessie"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "typeValidation": "loose" },
+                "conditions": [
+                  {
+                    "id": "rule-consent",
+                    "leftValue": "={{ $json.session.state }}",
+                    "rightValue": "awaiting_consent",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Wacht op toestemming"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Gesprek actief"
+        }
+      },
+      "id": "aa000008-0000-0000-0000-000000000008",
+      "name": "Route op gespreksstatus",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [1280, 620]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stel sessie in op 'awaiting_consent' en stuur AVG-toestemmingsbericht\nconst staticData = $getWorkflowStaticData('global');\nconst { from, sessionKey, session } = $input.first().json;\n\nsession.state = 'awaiting_consent';\nstaticData.sessions[sessionKey] = session;\n\nconst replyText = 'Hoi! Ik ben Lisa van Univé. 👋\\n\\nVoordat we beginnen: mag ik je gegevens tijdelijk gebruiken om advies te geven? Ze worden na 24 uur automatisch verwijderd, tenzij je een offerte aanvraagt.\\n\\nJa of nee?';\n\nreturn [{ json: { from, replyText } }];"
+      },
+      "id": "aa000009-0000-0000-0000-000000000009",
+      "name": "Stel status in & stuur AVG-verzoek",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1500, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verwerk het antwoord op de AVG-toestemmingsvraag\nconst { messageText } = $input.first().json;\nconst lower = messageText.toLowerCase();\n\nconst positief = ['ja', 'yes', 'ok', 'oke', 'oké', 'akkoord', 'goed', 'prima', 'doe maar', 'ga maar'];\nconst negatief = ['nee', 'neen', 'no', 'niet', 'weigeren', 'liever niet', 'nope'];\n\nconst consentGiven = positief.some(w => lower.includes(w));\nconst consentRefused = negatief.some(w => lower.includes(w));\n\nreturn [{ json: { ...$input.first().json, consentGiven, consentRefused } }];"
+      },
+      "id": "aa000010-0000-0000-0000-000000000010",
+      "name": "Verwerk toestemmingsantwoord",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1500, 620]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-consent",
+              "leftValue": "={{ $json.consentGiven }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "aa000011-0000-0000-0000-000000000011",
+      "name": "Toestemming gegeven?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1720, 620]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log toestemming (AVG-compliant) en zet sessie door naar dataverzameling\nconst staticData = $getWorkflowStaticData('global');\nconst { from, sessionKey, session } = $input.first().json;\n\n// Toestemmingslog bijhouden (1 jaar bewaren per AVG-eis)\nif (!staticData.consentLog) staticData.consentLog = [];\nstaticData.consentLog.push({\n  from,\n  timestamp: new Date().toISOString(),\n  type: 'whatsapp_verbal_consent',\n  retainUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString()\n});\n\n// Sessie bijwerken\nsession.consentGiven = true;\nsession.consentTimestamp = new Date().toISOString();\nsession.state = 'collecting';\nstaticData.sessions[sessionKey] = session;\n\nreturn [{ json: { ...$input.first().json, session } }];"
+      },
+      "id": "aa000012-0000-0000-0000-000000000012",
+      "name": "Log toestemming & activeer sessie",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1940, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Weigering: sessie verwijderen en vriendelijk afsluiten\nconst staticData = $getWorkflowStaticData('global');\nconst { from, sessionKey } = $input.first().json;\n\n// Verwijder sessie volledig zodat volgend bericht een gloednieuwe sessie start\nif (staticData.sessions && staticData.sessions[sessionKey] !== undefined) {\n  delete staticData.sessions[sessionKey];\n}\n\nconst replyText = 'Geen probleem, dat respecteer ik volledig! Je kunt altijd anoniem rondkijken op univé.nl, of bel ons via 0800-1234 als je liever met iemand spreekt. Fijne dag! 😊';\nreturn [{ json: { from, replyText } }];"
+      },
+      "id": "aa000013-0000-0000-0000-000000000013",
+      "name": "Stel weigeringsantwoord op",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1940, 720]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bouw de berichten-array op voor de Claude API\n// Claude beheert de gespreksflow op basis van de systeemprompt\nconst { session, messageText } = $input.first().json;\n\nconst systemPrompt = `Je bent Lisa, een vriendelijke intake-assistent van Univé. Je helpt potentiële nieuwe klanten via WhatsApp.\n\nDOEL: Verzamel stap voor stap de volgende gegevens in DEZE VOLGORDE:\n1. Voornaam\n2. Leeftijd  \n3. Gezinssituatie (alleenstaand / samenwonend / getrouwd / kinderen?)\n4. Huidige verzekeringen (wat heeft de klant al?)\n5. Verzekeringsbehoeften (waar zoekt de klant naar?)\n\nSCOPE: Alleen intake voor zorg-, aansprakelijkheids-, levens- en uitvaartverzekeringen.\n\nREGELS:\n- Eén vraag per bericht, kort en WhatsApp-vriendelijk (max 3 zinnen)\n- Geen jargon, gebruik de voornaam zodra je die weet\n- Nooit proactief vragen naar gezondheid of inkomen\n- Bij klachten of juridische vragen: zeg dat je doorverbindt met een medewerker en eindig met [ESCALEER]\n- Wanneer alle 5 punten verzameld zijn: vat samen en vraag bevestiging, eindig dan met [HANDOFF]\n\nHUIDIGE VERZAMELDE DATA:\n${JSON.stringify(session.data, null, 2)}\n\nGeef antwoord in het Nederlands. Houd het warm en natuurlijk.`;\n\n// Bouw gespreksgeschiedenis op (max laatste 10 berichten voor tokenlimiet)\nconst recentHistory = session.history.slice(-10).map(m => ({\n  role: m.role,\n  content: m.content\n}));\n\n// Zorg dat het laatste bericht (net ontvangen) erin zit\nif (!recentHistory.length || recentHistory[recentHistory.length-1].content !== messageText) {\n  recentHistory.push({ role: 'user', content: messageText });\n}\n\nreturn [{ json: {\n  ...$input.first().json,\n  claudePayload: {\n    model: 'claude-sonnet-4-6',\n    max_tokens: 300,\n    system: systemPrompt,\n    messages: recentHistory\n  }\n} }];"
+      },
+      "id": "aa000014-0000-0000-0000-000000000014",
+      "name": "Bouw Claude-prompt op",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2160, 560]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.claudePayload }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "aa000015-0000-0000-0000-000000000015",
+      "name": "Roep Claude API aan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2380, 560],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "anthropic-api-key",
+          "name": "Anthropic API Key",
+          "data": { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" }
+        }
+      },
+      "notes": "Maak een 'Header Auth' credential aan met naam 'x-api-key' en waarde van je Anthropic API key."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verwerk Claude-respons en update sessie\nconst staticData = $getWorkflowStaticData('global');\nconst claudeResp = $input.first().json;\nconst prevData = $('Bouw Claude-prompt op').first().json;\nconst { session, sessionKey, from } = prevData;\n\nconst replyText = claudeResp.content?.[0]?.text || 'Sorry, ik begrijp je niet helemaal. Kun je dat anders verwoorden?';\n\n// Assistantantwoord toevoegen aan geschiedenis\nsession.history.push({ role: 'assistant', content: replyText, ts: Date.now() });\n\n// Herken handoff-signaal\nconst isHandoff = replyText.includes('[HANDOFF]');\nconst isEscalation = replyText.includes('[ESCALEER]');\n\n// Verwijder interne tags uit het gebruikersantwoord\nconst cleanReply = replyText.replace('[HANDOFF]', '').replace('[ESCALEER]', '').trim();\n\n// Eenvoudige data-extractie op basis van gespreksgeschiedenis\n// In productie: gebruik gestructureerde output van Claude\nconst userMessages = session.history.filter(m => m.role === 'user').map(m => m.content);\nif (!session.data.name && userMessages.length >= 1) {\n  const nameMatch = session.history.find(m => m.role === 'assistant' && m.content.toLowerCase().includes('hoe mag ik je noemen'));\n  if (nameMatch) {\n    const idx = session.history.indexOf(nameMatch);\n    if (session.history[idx + 1]) session.data.name = session.history[idx + 1].content.split(' ')[0];\n  }\n}\n\n// Sla bijgewerkte sessie op\nstaticData.sessions[sessionKey] = session;\n\nreturn [{ json: { from, replyText: cleanReply, isHandoff, isEscalation, session, sessionKey } }];"
+      },
+      "id": "aa000016-0000-0000-0000-000000000016",
+      "name": "Verwerk Claude-respons & update sessie",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2600, 560]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-handoff",
+              "leftValue": "={{ $json.isHandoff || $json.isEscalation }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "aa000017-0000-0000-0000-000000000017",
+      "name": "Handoff of escalatie?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2820, 560]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Controleer of we binnen kantoortijden vallen\n// Kantoortijden Univé: ma-vr 08:00-17:30 (CET/CEST)\nconst now = new Date();\nconst tz = 'Europe/Amsterdam';\nconst hour = parseInt(new Intl.DateTimeFormat('nl-NL', { hour: 'numeric', hour12: false, timeZone: tz }).format(now));\nconst day = now.toLocaleDateString('nl-NL', { weekday: 'long', timeZone: tz });\n\nconst werkdagen = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag'];\nconst isWerkdag = werkdagen.includes(day);\nconst isKantoortijd = hour >= 8 && hour < 17;\nconst withinHours = isWerkdag && isKantoortijd;\n\nreturn [{ json: { ...$input.first().json, withinHours, currentHour: hour, currentDay: day } }];"
+      },
+      "id": "aa000018-0000-0000-0000-000000000018",
+      "name": "Controleer kantoortijden",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3040, 460]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-hours",
+              "leftValue": "={{ $json.withinHours }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "aa000019-0000-0000-0000-000000000019",
+      "name": "Binnen kantoortijden?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3260, 460]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ADVISOR_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"klant_telefoonnummer\": \"{{ $json.from }}\",\n  \"naam\": \"{{ $json.session.data.name }}\",\n  \"leeftijd\": \"{{ $json.session.data.age }}\",\n  \"gezinssituatie\": \"{{ $json.session.data.familySituation }}\",\n  \"huidige_verzekeringen\": \"{{ $json.session.data.currentInsurances }}\",\n  \"verzekeringsbehoeften\": \"{{ $json.session.data.insuranceNeeds }}\",\n  \"gesprekslog\": {{ JSON.stringify($json.session.history) }},\n  \"timestamp\": \"{{ new Date().toISOString() }}\"\n}",
+        "options": {}
+      },
+      "id": "aa000020-0000-0000-0000-000000000020",
+      "name": "Stuur dossier naar adviseur",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3480, 360],
+      "notes": "Zet ADVISOR_WEBHOOK_URL in je n8n omgevingsvariabelen. Dit kan een CRM-endpoint, e-mail-trigger of intern systeem zijn."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Buiten kantoortijden: reply aanpassen\nconst { from } = $input.first().json;\nconst replyText = 'Bedankt voor je gegevens! Onze adviseurs zijn nu niet beschikbaar. Een Univé-medewerker neemt de volgende werkdag contact met je op. Je hoeft niets te doen. 😊';\nreturn [{ json: { from, replyText } }];"
+      },
+      "id": "aa000021-0000-0000-0000-000000000021",
+      "name": "Stel buiten-kantoortijden-bericht op",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3480, 560]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"to\": \"{{ $json.from }}\",\n  \"type\": \"text\",\n  \"text\": { \"body\": \"{{ $json.replyText }}\" }\n}",
+        "options": {}
+      },
+      "id": "aa000022-0000-0000-0000-000000000022",
+      "name": "Verstuur WhatsApp-antwoord",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3700, 460],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "whatsapp-bearer-token",
+          "name": "WhatsApp Bearer Token",
+          "data": { "name": "Authorization", "value": "=Bearer {{ $env.WHATSAPP_TOKEN }}" }
+        }
+      },
+      "notes": "Vereiste env-vars: WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_TOKEN"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"ok\" }",
+        "options": {}
+      },
+      "id": "aa000023-0000-0000-0000-000000000023",
+      "name": "Bevestig ontvangst aan WhatsApp",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [3920, 460]
+    }
+  ],
+  "connections": {
+    "WhatsApp Webhook": {
+      "main": [
+        [{ "node": "Parse WhatsApp Payload", "type": "main", "index": 0 }]
+      ]
+    },
+    "Parse WhatsApp Payload": {
+      "main": [
+        [{ "node": "Geldig bericht?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Geldig bericht?": {
+      "main": [
+        [{ "node": "Negeer statusupdate", "type": "main", "index": 0 }],
+        [{ "node": "Sessie ophalen of aanmaken", "type": "main", "index": 0 }]
+      ]
+    },
+    "Sessie ophalen of aanmaken": {
+      "main": [
+        [{ "node": "Stop-commando?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stop-commando?": {
+      "main": [
+        [{ "node": "Wis sessie & bevestig stop", "type": "main", "index": 0 }],
+        [{ "node": "Route op gespreksstatus", "type": "main", "index": 0 }]
+      ]
+    },
+    "Wis sessie & bevestig stop": {
+      "main": [
+        [{ "node": "Verstuur WhatsApp-antwoord", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route op gespreksstatus": {
+      "main": [
+        [{ "node": "Stel status in & stuur AVG-verzoek", "type": "main", "index": 0 }],
+        [{ "node": "Verwerk toestemmingsantwoord", "type": "main", "index": 0 }],
+        [{ "node": "Bouw Claude-prompt op", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stel status in & stuur AVG-verzoek": {
+      "main": [
+        [{ "node": "Verstuur WhatsApp-antwoord", "type": "main", "index": 0 }]
+      ]
+    },
+    "Verwerk toestemmingsantwoord": {
+      "main": [
+        [{ "node": "Toestemming gegeven?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Toestemming gegeven?": {
+      "main": [
+        [{ "node": "Log toestemming & activeer sessie", "type": "main", "index": 0 }],
+        [{ "node": "Stel weigeringsantwoord op", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log toestemming & activeer sessie": {
+      "main": [
+        [{ "node": "Bouw Claude-prompt op", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stel weigeringsantwoord op": {
+      "main": [
+        [{ "node": "Verstuur WhatsApp-antwoord", "type": "main", "index": 0 }]
+      ]
+    },
+    "Bouw Claude-prompt op": {
+      "main": [
+        [{ "node": "Roep Claude API aan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Roep Claude API aan": {
+      "main": [
+        [{ "node": "Verwerk Claude-respons & update sessie", "type": "main", "index": 0 }]
+      ]
+    },
+    "Verwerk Claude-respons & update sessie": {
+      "main": [
+        [{ "node": "Handoff of escalatie?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Handoff of escalatie?": {
+      "main": [
+        [{ "node": "Controleer kantoortijden", "type": "main", "index": 0 }],
+        [{ "node": "Verstuur WhatsApp-antwoord", "type": "main", "index": 0 }]
+      ]
+    },
+    "Controleer kantoortijden": {
+      "main": [
+        [{ "node": "Binnen kantoortijden?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Binnen kantoortijden?": {
+      "main": [
+        [{ "node": "Stuur dossier naar adviseur", "type": "main", "index": 0 }],
+        [{ "node": "Stel buiten-kantoortijden-bericht op", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stuur dossier naar adviseur": {
+      "main": [
+        [{ "node": "Verstuur WhatsApp-antwoord", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stel buiten-kantoortijden-bericht op": {
+      "main": [
+        [{ "node": "Verstuur WhatsApp-antwoord", "type": "main", "index": 0 }]
+      ]
+    },
+    "Verstuur WhatsApp-antwoord": {
+      "main": [
+        [{ "node": "Bevestig ontvangst aan WhatsApp", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}

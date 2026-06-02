@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Lisa — Univé</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box; margin: 0; padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --red:         #E2001A;
+      --red-hover:   #C0001A;
+      --red-shadow:  rgba(226, 0, 26, 0.28);
+      --green:       #00A651;
+      --green-hover: #008C44;
+      --chat-bg:     #F5F5F5;
+      --white:       #FFFFFF;
+      --text:        #333333;
+      --muted:       #6B7280;
+      --border:      #E5E7EB;
+      --shadow-s:    0 1px 4px rgba(0,0,0,0.08);
+      --shadow-m:    0 2px 12px rgba(0,0,0,0.10);
+    }
+
+    html, body {
+      height: 100%; height: 100dvh;
+      background: #CACACA;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI',
+                   'Helvetica Neue', Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ── Shell ── */
+    #app {
+      margin: 0 auto; max-width: 430px;
+      height: 100%; height: 100dvh;
+      display: flex; flex-direction: column;
+      overflow: hidden; background: var(--chat-bg);
+      box-shadow: 0 0 80px rgba(0,0,0,0.22);
+    }
+
+    /* ── Header ── */
+    .header {
+      background: var(--red); flex-shrink: 0;
+      padding: 0 16px;
+      padding-top: env(safe-area-inset-top, 0px);
+      box-shadow: 0 2px 14px rgba(0,0,0,0.22); z-index: 20;
+    }
+
+    .header-inner {
+      display: flex; align-items: center;
+      gap: 12px; height: 64px;
+    }
+
+    .btn-back {
+      background: none; border: none; cursor: pointer;
+      color: white; padding: 8px 4px 8px 0;
+      display: flex; align-items: center;
+      opacity: 0.92; flex-shrink: 0;
+    }
+
+    .hdr-avatar {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: var(--white);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: 800; color: var(--red);
+      flex-shrink: 0;
+      box-shadow: 0 0 0 2.5px rgba(255,255,255,0.30);
+    }
+
+    .hdr-info { flex: 1; min-width: 0; }
+
+    .hdr-name {
+      color: white; font-size: 16.5px; font-weight: 700;
+      line-height: 1.2; letter-spacing: 0.1px;
+    }
+
+    .hdr-status {
+      display: flex; align-items: center; gap: 5px; margin-top: 3px;
+    }
+
+    /* Univé groen voor online status */
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--green); flex-shrink: 0;
+      transition: background 0.35s ease;
+      box-shadow: 0 0 0 2px rgba(0,166,81,0.30);
+    }
+    .status-dot.typing {
+      background: #FCD34D;
+      box-shadow: 0 0 0 2px rgba(252,211,77,0.30);
+    }
+
+    .hdr-status-text {
+      color: rgba(255,255,255,0.88);
+      font-size: 12px; font-weight: 500;
+    }
+
+    /* Univé wordmark */
+    .hdr-logo {
+      flex-shrink: 0; user-select: none;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+    }
+
+    .logo-word {
+      font-size: 22px; font-weight: 900; color: white;
+      letter-spacing: -0.6px; line-height: 1;
+    }
+
+    .logo-tagline {
+      font-size: 8px; font-weight: 700; color: rgba(255,255,255,0.62);
+      letter-spacing: 1.4px; text-transform: uppercase; line-height: 1;
+    }
+
+    /* ── Connection banner ── */
+    .conn-warn {
+      background: #FEF3C7; color: #92400E;
+      font-size: 12.5px; font-weight: 500;
+      text-align: center; padding: 8px 16px;
+      border-bottom: 1px solid #FDE68A;
+      flex-shrink: 0; display: none;
+    }
+    .conn-warn.show { display: block; }
+
+    /* ── Chat area ── */
+    .chat-area {
+      flex: 1; overflow-y: auto; overflow-x: hidden;
+      padding: 16px 14px 10px;
+      display: flex; flex-direction: column;
+      background: var(--chat-bg); scroll-behavior: smooth;
+    }
+
+    .chat-area::-webkit-scrollbar { width: 4px; }
+    .chat-area::-webkit-scrollbar-thumb {
+      background: rgba(0,0,0,0.13); border-radius: 2px;
+    }
+
+    /* Date pill */
+    .date-chip { text-align: center; margin-bottom: 18px; }
+    .date-chip span {
+      display: inline-block;
+      background: #E2E5EA; color: var(--muted);
+      font-size: 11.5px; font-weight: 500;
+      padding: 4px 14px; border-radius: 12px; letter-spacing: 0.15px;
+    }
+
+    /* ── Message rows ── */
+    .msg-row {
+      display: flex; align-items: flex-end; gap: 8px;
+      margin-bottom: 3px;
+    }
+    .msg-row.lisa { justify-content: flex-start; }
+    .msg-row.user { justify-content: flex-end; }
+    .msg-row.new-group  { margin-top: 12px; }
+    .msg-row.consecutive { margin-top: 0; }
+
+    .msg-av {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: var(--red);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 800; color: white;
+      flex-shrink: 0; align-self: flex-end;
+    }
+    .msg-av.invisible { visibility: hidden; }
+
+    .bubble-col { display: flex; flex-direction: column; }
+    .lisa .bubble-col {
+      align-items: flex-start; max-width: calc(100% - 48px);
+    }
+    .user .bubble-col { align-items: flex-end; max-width: 78%; }
+
+    /* "Lisa" boven eerste bubble in een reeks */
+    .sender-name {
+      font-size: 11.5px; font-weight: 700; color: var(--red);
+      margin-bottom: 4px; padding-left: 2px; letter-spacing: 0.1px;
+    }
+
+    /* ── Bubbles ── */
+    .bubble {
+      padding: 10px 14px 7px;
+      word-wrap: break-word; word-break: break-word;
+      animation: popUp 0.22s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+    }
+
+    @keyframes popUp {
+      from { opacity: 0; transform: scale(0.94) translateY(5px); }
+      to   { opacity: 1; transform: scale(1)    translateY(0);   }
+    }
+
+    .msg-row.lisa.new-group .bubble {
+      background: var(--white); color: var(--text);
+      border-radius: 4px 18px 18px 18px;
+      box-shadow: var(--shadow-s);
+    }
+    .msg-row.lisa.consecutive .bubble {
+      background: var(--white); color: var(--text);
+      border-radius: 18px; box-shadow: var(--shadow-s);
+    }
+    .msg-row.user.new-group .bubble {
+      background: var(--red); color: white;
+      border-radius: 18px 4px 18px 18px;
+      box-shadow: 0 1px 6px var(--red-shadow);
+    }
+    .msg-row.user.consecutive .bubble {
+      background: var(--red); color: white;
+      border-radius: 18px;
+      box-shadow: 0 1px 6px var(--red-shadow);
+    }
+
+    .bubble-text {
+      font-size: 14.5px; line-height: 1.52; white-space: pre-wrap;
+    }
+
+    .bubble-foot {
+      display: flex; align-items: center;
+      justify-content: flex-end; gap: 4px; margin-top: 4px;
+    }
+
+    .bubble-time { font-size: 10.5px; line-height: 1; }
+    .lisa .bubble-time { color: var(--muted); }
+    .user .bubble-time { color: rgba(255,255,255,0.72); }
+    .tick { font-size: 12px; color: rgba(255,255,255,0.72); }
+
+    /* ── Typing indicator ── */
+    .typing-row {
+      display: flex; align-items: flex-end; gap: 8px;
+      margin-top: 12px; margin-bottom: 3px;
+    }
+
+    .typing-bubble {
+      background: var(--white);
+      border-radius: 4px 18px 18px 18px;
+      padding: 13px 17px;
+      display: flex; gap: 5px; align-items: center;
+      box-shadow: var(--shadow-s);
+    }
+
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--red); opacity: 0.45;
+      animation: bop 1.3s ease-in-out infinite;
+    }
+    .dot:nth-child(2) { animation-delay: 0.17s; }
+    .dot:nth-child(3) { animation-delay: 0.34s; }
+
+    @keyframes bop {
+      0%, 55%, 100% { transform: translateY(0);    opacity: 0.45; }
+      27%            { transform: translateY(-7px); opacity: 1;    }
+    }
+
+    /* ── Snelantwoord knoppen ── */
+    .quick-replies {
+      display: flex; gap: 8px;
+      padding: 9px 14px 6px;
+      overflow-x: auto; flex-shrink: 0;
+      background: var(--white);
+      border-top: 1px solid var(--border);
+      scrollbar-width: none;
+    }
+    .quick-replies::-webkit-scrollbar { display: none; }
+    .quick-replies:empty { display: none; }
+
+    .qr-btn {
+      border-radius: 20px; padding: 7px 18px;
+      font-size: 13.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap;
+      border: 1.5px solid transparent;
+      transition: background 0.15s, transform 0.1s, opacity 0.15s;
+      flex-shrink: 0; font-family: inherit;
+      letter-spacing: 0.1px;
+    }
+    .qr-btn:active { transform: scale(0.94); }
+
+    /* Ja — Univé groen */
+    .qr-btn.yes {
+      background: var(--green); border-color: var(--green); color: white;
+    }
+    .qr-btn.yes:hover { background: var(--green-hover); border-color: var(--green-hover); }
+
+    /* Nee — neutraal grijs */
+    .qr-btn.no {
+      background: #F3F4F6; border-color: #D1D5DB; color: #374151;
+    }
+    .qr-btn.no:hover { background: #E5E7EB; }
+
+    /* Stop — omlijnd rood */
+    .qr-btn.stop {
+      background: white; border-color: var(--red); color: var(--red);
+    }
+    .qr-btn.stop:hover { background: #FFF0F1; }
+
+    /* Neutraal — lichte achtergrond */
+    .qr-btn.neutral {
+      background: #EFF6FF; border-color: #BFDBFE; color: #1D4ED8;
+    }
+    .qr-btn.neutral:hover { background: #DBEAFE; }
+
+    /* ── Invoerbalk ── */
+    .input-bar {
+      background: var(--white); border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      display: flex; align-items: flex-end; gap: 10px; flex-shrink: 0;
+    }
+
+    .attach-btn {
+      background: none; border: none; color: #9CA3AF;
+      padding: 9px 4px; display: flex; align-items: center;
+      flex-shrink: 0; cursor: default;
+    }
+    .attach-btn svg { width: 21px; height: 21px; }
+
+    .input-wrap {
+      flex: 1; background: var(--chat-bg);
+      border: 1.5px solid var(--border); border-radius: 22px;
+      display: flex; align-items: flex-end;
+      padding: 9px 14px; min-height: 44px;
+      transition: border-color 0.18s;
+    }
+    .input-wrap:focus-within { border-color: var(--red); }
+
+    .input-txt {
+      flex: 1; border: none; outline: none;
+      font-size: 15px; line-height: 1.45;
+      resize: none; font-family: inherit;
+      background: transparent; max-height: 130px; color: var(--text);
+    }
+    .input-txt::placeholder { color: #9CA3AF; }
+
+    .send-btn {
+      width: 46px; height: 46px; border-radius: 50%;
+      background: var(--red); border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 10px var(--red-shadow);
+      transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+    }
+    .send-btn:hover {
+      background: var(--red-hover);
+      box-shadow: 0 3px 14px rgba(226,0,26,0.40);
+    }
+    .send-btn:active  { transform: scale(0.91); }
+    .send-btn:disabled {
+      opacity: 0.42; cursor: default; box-shadow: none;
+    }
+    .send-btn svg { width: 20px; height: 20px; fill: white; }
+
+    /* ── Verzekeringskiezer ── */
+    .ins-picker {
+      background: var(--white);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0; overflow-y: auto;
+      max-height: 260px;
+      padding: 12px 14px 4px;
+    }
+
+    .ins-category-label {
+      font-size: 10.5px; font-weight: 700;
+      color: var(--muted); text-transform: uppercase;
+      letter-spacing: 0.8px; margin: 12px 0 7px;
+    }
+    .ins-category-label:first-child { margin-top: 0; }
+
+    .ins-chips-row {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px;
+    }
+
+    .ins-chip {
+      padding: 6px 13px;
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      font-size: 13px; font-weight: 500;
+      color: #374151; background: var(--chat-bg);
+      cursor: pointer;
+      transition: background 0.13s, border-color 0.13s, color 0.13s;
+      user-select: none;
+    }
+    .ins-chip:active { transform: scale(0.95); }
+    .ins-chip.selected {
+      background: var(--green); border-color: var(--green); color: white;
+    }
+
+    .ins-footer {
+      display: flex; align-items: center;
+      justify-content: space-between;
+      padding: 10px 0 8px; margin-top: 8px;
+      border-top: 1px solid var(--border);
+      position: sticky; bottom: 0;
+      background: var(--white);
+    }
+
+    .ins-count {
+      font-size: 12.5px; color: var(--muted); font-weight: 500;
+    }
+
+    .ins-send {
+      background: var(--red); color: white;
+      border: none; border-radius: 20px;
+      padding: 8px 22px;
+      font-size: 13.5px; font-weight: 600;
+      cursor: pointer; font-family: inherit;
+      transition: background 0.13s;
+    }
+    .ins-send:hover:not(:disabled) { background: var(--red-hover); }
+    .ins-send:disabled { opacity: 0.38; cursor: default; }
+
+    /* ── Gedeelde picker-basis ── */
+    .side-picker {
+      background: var(--white);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0; overflow-y: auto;
+      padding: 12px 14px 4px;
+    }
+
+    /* ── Gezinssituatie picker ── */
+    .gezin-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px; margin-bottom: 10px;
+    }
+
+    .gezin-chip {
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      font-size: 13.5px; font-weight: 500;
+      color: #374151; background: var(--chat-bg);
+      cursor: pointer; text-align: center;
+      transition: background 0.13s, border-color 0.13s, color 0.13s;
+      user-select: none; line-height: 1.35;
+    }
+    .gezin-chip:active { transform: scale(0.96); }
+    .gezin-chip.selected {
+      background: var(--green); border-color: var(--green); color: white;
+    }
+    .gezin-chip.anders-chip {
+      grid-column: 1 / -1;
+      background: #FFF5F5; border-color: #FFC5CC; color: var(--red);
+    }
+    .gezin-chip.anders-chip.selected {
+      background: var(--red); border-color: var(--red); color: white;
+    }
+
+    .anders-input-wrap {
+      margin-bottom: 10px; display: none;
+    }
+    .anders-input-wrap.show { display: block; }
+    .anders-input {
+      width: 100%; padding: 9px 12px;
+      border: 1.5px solid var(--border); border-radius: 10px;
+      font-size: 14px; font-family: inherit; color: var(--text);
+      background: var(--chat-bg); outline: none;
+      transition: border-color 0.15s;
+    }
+    .anders-input:focus { border-color: var(--red); }
+
+    /* ── Huidige verzekeringen picker ── */
+    .huidig-picker { max-height: 300px; }
+
+    .provider-row {
+      display: flex; gap: 8px; margin: 10px 0 4px;
+    }
+
+    .provider-btn {
+      flex: 1; padding: 8px 6px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px; font-size: 13px; font-weight: 600;
+      color: #374151; background: var(--chat-bg);
+      cursor: pointer; text-align: center; font-family: inherit;
+      transition: background 0.13s, border-color 0.13s, color 0.13s;
+    }
+    .provider-btn.selected-unive {
+      background: #E8F7F0; border-color: var(--green); color: var(--green);
+    }
+    .provider-btn.selected-elders {
+      background: #FFF5F5; border-color: var(--red); color: var(--red);
+    }
+    .provider-btn.selected-mix {
+      background: #EFF6FF; border-color: #3B82F6; color: #1D4ED8;
+    }
+
+    .geen-btn {
+      width: 100%; padding: 9px;
+      border: 1.5px dashed #D1D5DB;
+      border-radius: 10px; font-size: 13.5px; font-weight: 500;
+      color: var(--muted); background: transparent;
+      cursor: pointer; font-family: inherit; margin-bottom: 6px;
+      transition: background 0.13s, color 0.13s;
+    }
+    .geen-btn:hover { background: #F9FAFB; color: var(--text); }
+
+    /* ── Einde-banner ── */
+    .end-banner {
+      background: var(--white);
+      border-top: 1px solid var(--border);
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 13px; color: var(--muted); font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .end-banner span {
+      display: inline-block;
+      background: #F0FFF6; color: var(--green);
+      border: 1px solid #C6F0D8;
+      border-radius: 20px; padding: 5px 16px;
+      font-size: 12.5px; font-weight: 600;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 430px) {
+      body { background: var(--chat-bg); }
+      #app  { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Header ── -->
+  <div class="header">
+    <div class="header-inner">
+
+      <button class="btn-back" title="Terug" aria-label="Terug">
+        <svg width="10" height="18" viewBox="0 0 10 18" fill="none">
+          <path d="M9 1L1 9L9 17" stroke="white" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <div class="hdr-avatar">L</div>
+
+      <div class="hdr-info">
+        <div class="hdr-name">Lisa</div>
+        <div class="hdr-status">
+          <div class="status-dot" id="statusDot"></div>
+          <span class="hdr-status-text" id="statusText">Verzekeringsadviseur</span>
+        </div>
+      </div>
+
+      <div class="hdr-logo" aria-label="Univé">
+        <div class="logo-word">Univé</div>
+        <div class="logo-tagline">Verzekeringen</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Server waarschuwing -->
+  <div class="conn-warn" id="connWarn">
+    ⚠️ Server niet bereikbaar op localhost:5001 — start whatsapp_server.py
+  </div>
+
+  <!-- ── Chat ── -->
+  <div class="chat-area" id="chatArea">
+    <div class="date-chip"><span id="dateLabel"></span></div>
+  </div>
+
+  <!-- ── Gezinssituatie picker ── -->
+  <div class="side-picker" id="gezinPicker" hidden>
+    <div class="gezin-grid" id="gezinGrid"></div>
+    <div class="anders-input-wrap" id="andersWrap">
+      <input class="anders-input" id="andersInput"
+             placeholder="Omschrijf je woonsituatie…" type="text">
+    </div>
+    <div class="ins-footer">
+      <span class="ins-count" id="gezinCount">Kies een optie</span>
+      <button class="ins-send" id="gezinSend" disabled>Verstuur</button>
+    </div>
+  </div>
+
+  <!-- ── Huidige verzekeringen picker ── -->
+  <div class="side-picker huidig-picker" id="huidigPicker" hidden>
+    <div id="huidigContent"></div>
+    <div style="margin-top:10px">
+      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">Waar zijn ze afgesloten?</div>
+      <div class="provider-row">
+        <button class="provider-btn" id="provUnive" data-val="bij Univé">Bij Univé</button>
+        <button class="provider-btn" id="provElders" data-val="elders">Elders</button>
+        <button class="provider-btn" id="provMix" data-val="bij beide">Mix</button>
+      </div>
+    </div>
+    <button class="geen-btn" id="geenBtn">Ik heb nog geen verzekeringen</button>
+    <div class="ins-footer">
+      <span class="ins-count" id="huidigCount">Kies wat van toepassing is</span>
+      <button class="ins-send" id="huidigSend" disabled>Verstuur</button>
+    </div>
+  </div>
+
+  <!-- ── Verzekeringskiezer ── -->
+  <div class="ins-picker" id="insPicker" hidden>
+    <div id="insContent"></div>
+    <div class="ins-footer">
+      <span class="ins-count" id="insCount">Kies minimaal één verzekering</span>
+      <button class="ins-send" id="insSend" disabled>Verstuur keuze</button>
+    </div>
+  </div>
+
+  <!-- ── Snelantwoorden ── -->
+  <div class="quick-replies" id="quickReplies"></div>
+
+  <!-- ── Invoer ── -->
+  <div class="input-bar">
+
+    <button class="attach-btn" title="Bijlage" disabled tabindex="-1" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19
+                 a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+      </svg>
+    </button>
+
+    <div class="input-wrap">
+      <textarea class="input-txt" id="inputTxt"
+        placeholder="Typ een bericht…" rows="1"
+        autocomplete="off" autocorrect="on" spellcheck="true"></textarea>
+    </div>
+
+    <button class="send-btn" id="sendBtn" title="Verstuur" aria-label="Verstuur">
+      <svg viewBox="0 0 24 24">
+        <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+      </svg>
+    </button>
+
+  </div>
+
+</div><!-- #app -->
+
+<script>
+  'use strict';
+
+  /* ── Config ── */
+  const SERVER  = 'http://localhost:5001/whatsapp';
+  const FROM_NR = `whatsapp:+316${String(Math.floor(10_000_000 + Math.random() * 89_999_999))}`;
+
+  /* ── Markdown stripper ── */
+  function stripMarkdown(text) {
+    return text
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')   // **vet**
+      .replace(/\*([^*\n]+)\*/g,     '$1')   // *cursief*
+      .replace(/__([^_\n]+)__/g,     '$1')   // __vet__
+      .replace(/_([^_\n]+)_/g,       '$1')   // _cursief_
+      .replace(/^#+\s+/gm,           '')     // # koppen
+      .replace(/^\[.+?\]\s*\n?/gm,   '')     // [Label] sectiekoppen
+      .replace(/<br\s*\/?>/gi,        '')     // <br> tags
+      .trim();
+  }
+
+  /* ── DOM ── */
+  const chatArea    = document.getElementById('chatArea');
+  const inputTxt    = document.getElementById('inputTxt');
+  const sendBtn     = document.getElementById('sendBtn');
+  const connWarn    = document.getElementById('connWarn');
+  const statusDot   = document.getElementById('statusDot');
+  const statusText  = document.getElementById('statusText');
+  const dateLabel   = document.getElementById('dateLabel');
+  const quickReplies = document.getElementById('quickReplies');
+  const insPicker   = document.getElementById('insPicker');
+  const insContent  = document.getElementById('insContent');
+  const insCount    = document.getElementById('insCount');
+  const insSend     = document.getElementById('insSend');
+  const gezinPicker = document.getElementById('gezinPicker');
+  const gezinGrid   = document.getElementById('gezinGrid');
+  const gezinCount  = document.getElementById('gezinCount');
+  const gezinSend   = document.getElementById('gezinSend');
+  const andersWrap  = document.getElementById('andersWrap');
+  const andersInput = document.getElementById('andersInput');
+  const huidigPicker  = document.getElementById('huidigPicker');
+  const huidigContent = document.getElementById('huidigContent');
+  const huidigCount   = document.getElementById('huidigCount');
+  const huidigSend    = document.getElementById('huidigSend');
+  const geenBtn       = document.getElementById('geenBtn');
+
+  /* ── Datum ── */
+  const d = new Date().toLocaleDateString('nl-NL', {
+    weekday: 'long', day: 'numeric', month: 'long'
+  });
+  dateLabel.textContent = d.charAt(0).toUpperCase() + d.slice(1);
+
+  /* ── State ── */
+  let busy       = false;
+  let typingEl   = null;
+  let prevSender = null;
+
+  const hhmm  = () => new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const sleep = ms  => new Promise(r => setTimeout(r, ms));
+  const scrollDown = (smooth = true) =>
+    chatArea.scrollTo({ top: chatArea.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
+
+  /* ── Header status ── */
+  function setStatus(typing) {
+    statusDot.classList.toggle('typing', typing);
+    statusText.textContent = typing ? 'typt een bericht…' : 'Verzekeringsadviseur';
+  }
+
+  /* ── Verzekeringskiezer ── */
+  const INS_CATS = [
+    { label: 'Vervoer', items: [
+      { n: 1,  label: 'Autoverzekering'       },
+      { n: 2,  label: 'Fietsverzekering'      },
+      { n: 3,  label: 'Scooter / Bromfiets'   },
+      { n: 4,  label: 'Motorverzekering'      },
+    ]},
+    { label: 'Wonen', items: [
+      { n: 5,  label: 'Inboedelverzekering'   },
+      { n: 6,  label: 'Opstalverzekering'     },
+      { n: 7,  label: 'Aansprakelijkheid'     },
+      { n: 8,  label: 'Kostbaarheden'         },
+    ]},
+    { label: 'Gezondheid', items: [
+      { n: 9,  label: 'Zorgverzekering'       },
+      { n: 10, label: 'Aanvullende Zorg'      },
+      { n: 11, label: 'Tandartsverzekering'   },
+      { n: 12, label: 'Huisdierenverzekering' },
+      { n: 13, label: 'Ongevallenverzekering' },
+    ]},
+    { label: 'Vrije Tijd', items: [
+      { n: 14, label: 'Doorlopende Reis'      },
+      { n: 15, label: 'Kortlopende Reis'      },
+      { n: 16, label: 'Annulering'            },
+    ]},
+    { label: 'Recht & Overlijden', items: [
+      { n: 17, label: 'Rechtsbijstand'        },
+      { n: 18, label: 'Uitvaartverzekering'   },
+      { n: 19, label: 'Overlijdensrisico'     },
+      { n: 20, label: 'Levensverzekering'     },
+    ]},
+  ];
+
+  let selectedIns = new Set();
+
+  function buildInsurancePicker() {
+    selectedIns.clear();
+    insContent.innerHTML = '';
+    INS_CATS.forEach(cat => {
+      const lbl = document.createElement('div');
+      lbl.className = 'ins-category-label';
+      lbl.textContent = cat.label;
+      insContent.appendChild(lbl);
+      const row = document.createElement('div');
+      row.className = 'ins-chips-row';
+      cat.items.forEach(item => {
+        const chip = document.createElement('div');
+        chip.className = 'ins-chip';
+        chip.textContent = item.label;
+        chip.addEventListener('click', () => {
+          if (selectedIns.has(item.n)) {
+            selectedIns.delete(item.n);
+            chip.classList.remove('selected');
+          } else {
+            selectedIns.add(item.n);
+            chip.classList.add('selected');
+          }
+          const c = selectedIns.size;
+          insCount.textContent = c === 0
+            ? 'Kies minimaal één verzekering'
+            : `${c} geselecteerd`;
+          insSend.disabled = c === 0;
+        });
+        row.appendChild(chip);
+      });
+      insContent.appendChild(row);
+    });
+    insSend.disabled = true;
+    insCount.textContent = 'Kies minimaal één verzekering';
+  }
+
+  function showInsurancePicker() {
+    buildInsurancePicker();
+    insPicker.hidden = false;
+    quickReplies.style.display = 'none';
+  }
+
+  /* ── Gezinssituatie picker ── */
+  const GEZIN_OPTIES = [
+    { value: 'Alleen',                        label: 'Alleen' },
+    { value: 'Met partner',                   label: 'Met partner' },
+    { value: 'Met partner en kinderen',       label: 'Partner + kinderen' },
+    { value: 'Alleenstaand met kinderen',     label: 'Alleenstaand\nmet kinderen' },
+    { value: 'Bij ouders of familie',         label: 'Bij ouders / familie' },
+    { value: 'anders',                        label: 'Anders…', isAnders: true },
+  ];
+
+  let selectedGezin = null;
+
+  function buildGezinPicker() {
+    selectedGezin = null;
+    gezinGrid.innerHTML = '';
+    andersWrap.classList.remove('show');
+    andersInput.value = '';
+
+    GEZIN_OPTIES.forEach(opt => {
+      const chip = document.createElement('div');
+      chip.className = 'gezin-chip' + (opt.isAnders ? ' anders-chip' : '');
+      chip.textContent = opt.label;
+      chip.style.whiteSpace = 'pre-line';
+
+      chip.addEventListener('click', () => {
+        gezinGrid.querySelectorAll('.gezin-chip').forEach(c => c.classList.remove('selected'));
+        chip.classList.add('selected');
+        selectedGezin = opt.isAnders ? null : opt.value;
+        andersWrap.classList.toggle('show', !!opt.isAnders);
+        if (opt.isAnders) andersInput.focus();
+        updateGezinState();
+      });
+
+      gezinGrid.appendChild(chip);
+    });
+
+    gezinSend.disabled = true;
+    gezinCount.textContent = 'Kies een optie';
+  }
+
+  function updateGezinState() {
+    const andersVal = andersInput.value.trim();
+    const hasValue = selectedGezin || (andersWrap.classList.contains('show') && andersVal);
+    gezinSend.disabled = !hasValue;
+    if (hasValue) {
+      gezinCount.textContent = andersWrap.classList.contains('show')
+        ? (andersVal || 'Typ je situatie…')
+        : selectedGezin;
+    } else {
+      gezinCount.textContent = 'Kies een optie';
+    }
+  }
+
+  andersInput.addEventListener('input', updateGezinState);
+
+  gezinSend.addEventListener('click', () => {
+    if (busy) return;
+    const value = andersWrap.classList.contains('show')
+      ? andersInput.value.trim()
+      : selectedGezin;
+    if (!value) return;
+    hideAllPickers();
+    addMessage(value, 'user');
+    setWaiting(true);
+    callLisa(value).then(() => { setWaiting(false); inputTxt.focus(); });
+  });
+
+  function showGezinPicker() {
+    buildGezinPicker();
+    gezinPicker.hidden = false;
+    quickReplies.style.display = 'none';
+  }
+
+  /* ── Huidige verzekeringen picker ── */
+  const HUIDIG_CATS = [
+    { label: 'Vervoer',    items: ['Autoverzekering', 'Fietsverzekering', 'Motorverzekering'] },
+    { label: 'Wonen',      items: ['Inboedelverzekering', 'Opstalverzekering', 'Aansprakelijkheid', 'Kostbaarheden'] },
+    { label: 'Gezondheid', items: ['Zorgverzekering', 'Aanvullende Zorg', 'Tandartsverzekering', 'Huisdierenverzekering'] },
+    { label: 'Overig',     items: ['Reisverzekering', 'Rechtsbijstand', 'Uitvaartverzekering'] },
+  ];
+
+  let selectedHuidig = new Set();
+  let providerVal    = null;
+
+  function buildHuidigPicker() {
+    selectedHuidig.clear();
+    providerVal = null;
+    huidigContent.innerHTML = '';
+
+    HUIDIG_CATS.forEach(cat => {
+      const lbl = document.createElement('div');
+      lbl.className = 'ins-category-label';
+      lbl.textContent = cat.label;
+      huidigContent.appendChild(lbl);
+
+      const row = document.createElement('div');
+      row.className = 'ins-chips-row';
+
+      cat.items.forEach(item => {
+        const chip = document.createElement('div');
+        chip.className = 'ins-chip';
+        chip.textContent = item;
+        chip.addEventListener('click', () => {
+          if (selectedHuidig.has(item)) {
+            selectedHuidig.delete(item);
+            chip.classList.remove('selected');
+          } else {
+            selectedHuidig.add(item);
+            chip.classList.add('selected');
+          }
+          updateHuidigState();
+        });
+        row.appendChild(chip);
+      });
+
+      huidigContent.appendChild(row);
+    });
+
+    // Provider buttons
+    ['provUnive', 'provElders', 'provMix'].forEach(id => {
+      const btn = document.getElementById(id);
+      btn.className = 'provider-btn';
+      btn.addEventListener('click', () => {
+        providerVal = btn.dataset.val;
+        document.getElementById('provUnive').className  = 'provider-btn';
+        document.getElementById('provElders').className = 'provider-btn';
+        document.getElementById('provMix').className    = 'provider-btn';
+        btn.classList.add(id === 'provUnive' ? 'selected-unive' : id === 'provElders' ? 'selected-elders' : 'selected-mix');
+        updateHuidigState();
+      });
+    });
+
+    huidigSend.disabled = true;
+    huidigCount.textContent = 'Kies wat van toepassing is';
+  }
+
+  function updateHuidigState() {
+    const hasSel = selectedHuidig.size > 0;
+    huidigSend.disabled = !hasSel || !providerVal;
+    if (hasSel) {
+      const prov = providerVal ? ` — ${providerVal}` : ' — kies verzekeraar ↑';
+      huidigCount.textContent = `${selectedHuidig.size} geselecteerd${prov}`;
+    } else {
+      huidigCount.textContent = 'Kies wat van toepassing is';
+    }
+  }
+
+  huidigSend.addEventListener('click', () => {
+    if (busy || selectedHuidig.size === 0 || !providerVal) return;
+    const value = `${[...selectedHuidig].join(', ')} — ${providerVal}`;
+    hideAllPickers();
+    addMessage(value, 'user');
+    setWaiting(true);
+    callLisa(value).then(() => { setWaiting(false); inputTxt.focus(); });
+  });
+
+  geenBtn.addEventListener('click', () => {
+    if (busy) return;
+    hideAllPickers();
+    addMessage('Geen', 'user');
+    setWaiting(true);
+    callLisa('Geen').then(() => { setWaiting(false); inputTxt.focus(); });
+  });
+
+  function showHuidigPicker() {
+    buildHuidigPicker();
+    huidigPicker.hidden = false;
+    quickReplies.style.display = 'none';
+  }
+
+  /* ── Alles verbergen ── */
+  function hideAllPickers() {
+    insPicker.hidden   = true;
+    gezinPicker.hidden = true;
+    huidigPicker.hidden = true;
+    quickReplies.style.display = '';
+  }
+
+  insSend.addEventListener('click', () => {
+    if (selectedIns.size === 0 || busy) return;
+    const value = [...selectedIns].sort((a, b) => a - b).join(', ');
+    hideAllPickers();
+    addMessage(value, 'user');
+    setWaiting(true);
+    callLisa(value).then(() => { setWaiting(false); inputTxt.focus(); });
+  });
+
+  /* ── Snelantwoord knoppen ── */
+  const QR_SETS = {
+    consent: [
+      { label: 'Ja',  type: 'yes'  },
+      { label: 'Nee', type: 'no'   },
+      { label: 'Stop', type: 'stop' },
+    ],
+    woonsituatie: [
+      { label: 'Huur',   type: 'neutral' },
+      { label: 'Koop',   type: 'neutral' },
+      { label: 'Kamers', type: 'neutral' },
+      { label: 'Ouders', type: 'neutral' },
+      { label: 'Stop',   type: 'stop'    },
+    ],
+    risico: [
+      { label: 'A — Lage premie',    type: 'neutral' },
+      { label: 'B — Gebalanceerd',   type: 'neutral' },
+      { label: 'C — Volledige dek.', type: 'neutral' },
+      { label: 'Stop', type: 'stop' },
+    ],
+    bevestiging: [
+      { label: 'Ja, klopt!',    type: 'yes'  },
+      { label: 'Nee, pas aan',  type: 'no'   },
+      { label: 'Stop',          type: 'stop' },
+    ],
+    default: [
+      { label: 'Ja',  type: 'yes'  },
+      { label: 'Nee', type: 'no'   },
+      { label: 'Stop', type: 'stop' },
+    ],
+  };
+
+  function detectQuickSet(text) {
+    const t = text.toLowerCase();
+    if (t.includes('ja of nee') || t.includes('toestemming') || t.includes('mag ik'))
+      return 'consent';
+    if ((t.includes('woonsituatie') || t.includes('thuissituatie')) && t.includes('kies hieronder'))
+      return 'gezin';
+    if (t.includes('welke verzekeringen heb je al'))
+      return 'huidig';
+    if (t.includes('verzekering') && t.includes('kies hieronder'))
+      return 'verzekeringen';
+    if (t.includes('huur') && t.includes('koop'))
+      return 'woonsituatie';
+    if (t.includes('€600') || (t.includes(' a ') && t.includes(' b ') && t.includes(' c ')))
+      return 'risico';
+    if (t.includes('klopt dit') || t.includes('klopt alles') || t.includes('bevestig'))
+      return 'bevestiging';
+    return 'default';
+  }
+
+  function renderQuickReplies(chips) {
+    quickReplies.innerHTML = '';
+    chips.forEach(({ label, type }) => {
+      const btn = document.createElement('button');
+      btn.className = `qr-btn ${type}`;
+      btn.textContent = label;
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const sendText = label.split('—')[0].trim();
+        inputTxt.value = sendText;
+        handleSend();
+      });
+      quickReplies.appendChild(btn);
+    });
+  }
+
+  function updateQuickReplies(lisaText) {
+    const set = detectQuickSet(lisaText);
+    hideAllPickers();
+    if (set === 'gezin') {
+      showGezinPicker();
+    } else if (set === 'huidig') {
+      showHuidigPicker();
+    } else if (set === 'verzekeringen') {
+      showInsurancePicker();
+    } else {
+      renderQuickReplies(QR_SETS[set]);
+    }
+  }
+
+  /* ── Berichtbel ── */
+  function addMessage(text, sender /* 'lisa' | 'user' */) {
+    const isNew = sender !== prevSender;
+    prevSender = sender;
+
+    const row = document.createElement('div');
+    row.className = `msg-row ${sender} ${isNew ? 'new-group' : 'consecutive'}`;
+
+    if (sender === 'lisa') {
+      const av = document.createElement('div');
+      av.className = 'msg-av' + (isNew ? '' : ' invisible');
+      av.textContent = 'L';
+      row.appendChild(av);
+    }
+
+    const col = document.createElement('div');
+    col.className = 'bubble-col';
+
+    if (sender === 'lisa' && isNew) {
+      const name = document.createElement('div');
+      name.className = 'sender-name';
+      name.textContent = 'Lisa';
+      col.appendChild(name);
+    }
+
+    const bub = document.createElement('div');
+    bub.className = 'bubble';
+
+    const txt = document.createElement('div');
+    txt.className = 'bubble-text';
+    txt.textContent = sender === 'lisa' ? stripMarkdown(text) : text;
+    bub.appendChild(txt);
+
+    const foot = document.createElement('div');
+    foot.className = 'bubble-foot';
+
+    const time = document.createElement('span');
+    time.className = 'bubble-time';
+    time.textContent = hhmm();
+    foot.appendChild(time);
+
+    if (sender === 'user') {
+      const tick = document.createElement('span');
+      tick.className = 'tick';
+      tick.textContent = '✓✓';
+      foot.appendChild(tick);
+    }
+
+    bub.appendChild(foot);
+    col.appendChild(bub);
+    row.appendChild(col);
+    chatArea.appendChild(row);
+    scrollDown();
+  }
+
+  /* ── Typingindicator ── */
+  function showTyping() {
+    if (typingEl) return;
+    prevSender = null;
+
+    const row = document.createElement('div');
+    row.className = 'typing-row';
+
+    const av = document.createElement('div');
+    av.className = 'msg-av';
+    av.textContent = 'L';
+    row.appendChild(av);
+
+    const bub = document.createElement('div');
+    bub.className = 'typing-bubble';
+    bub.innerHTML = '<div class="dot"></div><div class="dot"></div><div class="dot"></div>';
+    row.appendChild(bub);
+
+    chatArea.appendChild(row);
+    typingEl = row;
+    scrollDown();
+  }
+
+  function hideTyping() {
+    typingEl?.remove();
+    typingEl = null;
+  }
+
+  /* ── Wachtstatus ── */
+  function setWaiting(val) {
+    busy = val;
+    sendBtn.disabled  = val;
+    inputTxt.disabled = val;
+    setStatus(val);
+    quickReplies.style.pointerEvents = val ? 'none' : '';
+    quickReplies.style.opacity       = val ? '0.5' : '';
+  }
+
+  /* ── TwiML parser ── */
+  function parseTwiML(xml) {
+    try {
+      const doc = new DOMParser().parseFromString(xml, 'text/xml');
+      const el  = doc.querySelector('Message') ?? doc.querySelector('Body');
+      return el?.textContent?.trim() ?? null;
+    } catch { return null; }
+  }
+
+  /* ── Gesprek afsluiten ── */
+  function endConversation() {
+    // Invoer permanent vergrendelen
+    inputTxt.disabled   = true;
+    sendBtn.disabled    = true;
+    inputTxt.placeholder = 'Gesprek afgerond';
+    quickReplies.innerHTML = '';
+    quickReplies.style.display = 'none';
+
+    // Groene afsluiting-banner boven de invoerbalk
+    const banner = document.createElement('div');
+    banner.className = 'end-banner';
+    banner.innerHTML = '<span>✓ Gesprek afgerond — ververs de pagina voor een nieuw gesprek</span>';
+    document.querySelector('.input-bar').before(banner);
+
+    setStatus(false);
+  }
+
+  /* ── API-aanroep ── */
+  async function callLisa(userText) {
+    const minDelay = Math.min(2800, Math.max(900, userText.length * 18 + 650));
+    const t0 = Date.now();
+
+    showTyping();
+
+    const body = new URLSearchParams({ Body: userText, From: FROM_NR });
+
+    let xml, sessionDone = false;
+    try {
+      const res = await fetch(SERVER, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body:    body.toString(),
+      });
+      sessionDone = res.headers.get('X-Session-Done') === 'true';
+      xml = await res.text();
+      connWarn.classList.remove('show');
+    } catch (err) {
+      await sleep(Math.max(0, minDelay - (Date.now() - t0)));
+      hideTyping();
+      connWarn.classList.add('show');
+      addMessage(
+        'Ik kan de server niet bereiken. Controleer of whatsapp_server.py actief is op localhost:5001.',
+        'lisa'
+      );
+      renderQuickReplies(QR_SETS.default);
+      console.error('[Lisa]', err);
+      return;
+    }
+
+    await sleep(Math.max(0, minDelay - (Date.now() - t0)));
+    hideTyping();
+
+    const reply = parseTwiML(xml);
+    const text  = reply ?? 'Er ging iets mis. Probeer het opnieuw.';
+    addMessage(text, 'lisa');
+
+    if (sessionDone) {
+      endConversation();
+    } else {
+      updateQuickReplies(text);
+    }
+  }
+
+  /* ── Versturen ── */
+  async function handleSend() {
+    if (busy) return;
+    const text = inputTxt.value.trim();
+    if (!text) return;
+
+    addMessage(text, 'user');
+    inputTxt.value = '';
+    resizeInput();
+    setWaiting(true);
+    await callLisa(text);
+    setWaiting(false);
+    inputTxt.focus();
+  }
+
+  sendBtn.addEventListener('click', handleSend);
+
+  inputTxt.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+  });
+
+  function resizeInput() {
+    inputTxt.style.height = 'auto';
+    inputTxt.style.height = Math.min(inputTxt.scrollHeight, 130) + 'px';
+  }
+  inputTxt.addEventListener('input', resizeInput);
+
+  /* ── Bootstrap ── */
+  async function boot() {
+    renderQuickReplies(QR_SETS.consent); // AVG-vraag verwacht als eerste
+    scrollDown(false);
+    setWaiting(true);
+    await sleep(600);
+    await callLisa('hoi');
+    setWaiting(false);
+    inputTxt.focus();
+  }
+
+  window.addEventListener('load', boot);
+</script>
+</body>
+</html>
